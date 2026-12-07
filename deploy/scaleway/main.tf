@@ -34,14 +34,25 @@ resource "scaleway_instance_security_group" "fitness" {
   }
 }
 
+resource "scaleway_block_volume" "docker" {
+  name       = "fitness-docker"
+  size_in_gb = 10
+  iops       = 5000
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "scaleway_instance_server" "fitness" {
-  name              = "fitness"
-  type              = "STARDUST1-S"
-  image             = "ubuntu_noble"
-  ip_ids            = [scaleway_instance_ip.ipv6.id]
-  security_group_id = scaleway_instance_security_group.fitness.id
-  protected         = true
-  tags              = ["fitness", "terraform"]
+  name                  = "fitness"
+  type                  = "STARDUST1-S"
+  image                 = "ubuntu_noble"
+  ip_ids                = [scaleway_instance_ip.ipv6.id]
+  security_group_id     = scaleway_instance_security_group.fitness.id
+  additional_volume_ids = [scaleway_block_volume.docker.id]
+  protected             = true
+  tags                  = ["fitness", "terraform"]
 
   root_volume {
     volume_type           = "l_ssd"
