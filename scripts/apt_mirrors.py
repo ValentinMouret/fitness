@@ -32,6 +32,8 @@ if __name__ == '__main__':
     try:
         updated = prefer_archive(original)
     except ValueError as error:
-        raise SystemExit(str(error)) from None
+        # Only a download-speed preference: runners vary, so never fail CI.
+        print(f'{error}\n{original}')
+        raise SystemExit(0) from None
     if updated != original:
         path.write_text(updated)
