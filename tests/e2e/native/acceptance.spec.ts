@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { z } from "zod";
+import { SESSION_TTL_SECONDS } from "../../../app/modules/auth/domain/session";
 import { expectAppDestination } from "../support/auth";
 import {
   canWriteFixtureDatabase,
@@ -860,8 +861,8 @@ test("protected page and data requests persist rolling session cookies across br
   ).rows[0];
   const databaseOnlyRenewal = (
     await pool.query(
-      "update auth_sessions set expires_at=now()+interval '7 days',updated_at=now() where id=$1 returning expires_at,updated_at",
-      [session.id],
+      "update auth_sessions set expires_at=now()+make_interval(secs => $2),updated_at=now() where id=$1 returning expires_at,updated_at",
+      [session.id, SESSION_TTL_SECONDS],
     )
   ).rows[0];
   await page
@@ -874,7 +875,9 @@ test("protected page and data requests persist rolling session cookies across br
   const repaired = (await page.context().cookies()).find(
     (cookie) => cookie.name === sessionCookie.name,
   );
-  expect(repaired?.expires).toBeGreaterThan(Date.now() / 1000 + 6 * 86400);
+  expect(repaired?.expires).toBeGreaterThan(
+    Date.now() / 1000 + SESSION_TTL_SECONDS - 86400,
+  );
   expect(repaired?.expires).toBeLessThanOrEqual(
     databaseOnlyRenewal.expires_at.getTime() / 1000 + 1,
   );
@@ -888,8 +891,8 @@ test("protected page and data requests persist rolling session cookies across br
   ).toEqual(databaseOnlyRenewal);
   for (const destination of ["/dashboard", "/dashboard.data", "/"]) {
     await pool.query(
-      "update auth_sessions set expires_at=now()+interval '1 day',updated_at=now()-interval '6 days' where id=$1",
-      [session.id],
+      "update auth_sessions set expires_at=now()+interval '1 day',updated_at=now()-make_interval(secs => $2) where id=$1",
+      [session.id, SESSION_TTL_SECONDS - 86400],
     );
     await page
       .context()
@@ -929,8 +932,8 @@ test("protected page and data requests persist rolling session cookies across br
         session.id,
       ])
     ).rows[0];
-    expect(maxAge).toBeGreaterThan(6 * 86400);
-    expect(maxAge).toBeLessThanOrEqual(7 * 86400);
+    expect(maxAge).toBeGreaterThan(SESSION_TTL_SECONDS - 86400);
+    expect(maxAge).toBeLessThanOrEqual(SESSION_TTL_SECONDS);
     expect(maxAge).toBeGreaterThanOrEqual(
       Math.floor((persisted.expires_at.getTime() - receivedAt) / 1000),
     );
@@ -942,7 +945,9 @@ test("protected page and data requests persist rolling session cookies across br
     );
     expect(renewed?.httpOnly).toBe(true);
     expect(renewed?.sameSite).toBe("Lax");
-    expect(renewed?.expires).toBeGreaterThan(Date.now() / 1000 + 6 * 86400);
+    expect(renewed?.expires).toBeGreaterThan(
+      Date.now() / 1000 + SESSION_TTL_SECONDS - 86400,
+    );
   }
   const resumed = await browser.newContext({
     baseURL: process.env.E2E_BASE_URL,
