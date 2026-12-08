@@ -170,3 +170,12 @@ No source is uploaded and no hosted test receipt or publication approval is used
 Install the versions in `.node-version` and `.bun-version`, PostgreSQL server
 tools, Docker and Playwright Chromium/WebKit before running it. On macOS, Docker
 must support host networking so the image migration check can reach PostgreSQL.
+
+In Claude Code cloud sessions, `scripts/sandbox-setup.sh` (SessionStart hook)
+installs the pinned Bun and Node, PostgreSQL, locked dependencies (which install
+the hook) and Playwright Chromium/WebKit, and exports `GATE_POSTGRES_URL`. Those
+sandboxes have no Docker and run as root, where `initdb` refuses to start, so
+there (`CLAUDE_CODE_REMOTE=true`) the gate skips the `image` and
+`mcp-acceptance` stages and lists them as SKIP in its summary. CI runs every
+stage. The hook works in shallow clones: its temporary checkout borrows the
+repository's objects instead of cloning them.
