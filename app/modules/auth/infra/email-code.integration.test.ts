@@ -103,7 +103,7 @@ function independentRequest(
     import { createLocalSignInInbox } from "./app/modules/auth/infra/sign-in-email.server.ts";
     const pool = new Pool({ connectionString: process.env.CODE_TEST_DATABASE_URL });
     const runtime = createMagicLinkAuth({ pool, origin: ${JSON.stringify(origin)},
-      ownerUserId: ${JSON.stringify(ownerId)}, secret: "fixture-only-code-secret-32-characters",
+      ownerUserId: ${JSON.stringify(ownerId)}, secret: "fixture-only-code-secret-32-characters", sessionTtlSeconds: 604800,
       sendEmail: createLocalSignInInbox({ path: process.env.CODE_TEST_INBOX, environment: "test" }) });
     const headers = new Headers({ Origin: ${JSON.stringify(origin)}, "X-Real-IP": "198.51.100.240" });
     if (${pauseAfterConsume}) {
@@ -179,6 +179,7 @@ describe.skipIf(!adminUrl)(
         origin,
         ownerUserId: ownerId,
         secret: "fixture-only-code-secret-32-characters",
+        sessionTtlSeconds: 604_800,
         sendEmail: createLocalSignInInbox({ path: inbox, environment: "test" }),
       });
     }, 30_000);
@@ -348,6 +349,7 @@ describe.skipIf(!adminUrl)(
         origin,
         ownerUserId: ownerId,
         secret: "fixture-only-code-secret-32-characters",
+        sessionTtlSeconds: 604_800,
         sendEmail: createLocalSignInInbox({ path: inbox, environment: "test" }),
       });
       try {
@@ -1003,6 +1005,7 @@ describe.skipIf(!adminUrl)(
         origin,
         ownerUserId: ownerId,
         secret: "fixture-only-code-secret-32-characters",
+        sessionTtlSeconds: 604_800,
         sendEmail: async () => {
           throw new Error("Fixture delivery failure");
         },

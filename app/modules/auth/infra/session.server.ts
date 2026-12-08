@@ -1,7 +1,12 @@
 import { createCookie, redirect } from "react-router";
 import { env } from "~/env.server";
 import { isSafePath } from "~/utils";
-import { isSessionValid, SESSION_COOKIE_NAME } from "../domain/session";
+import {
+  isSessionValid,
+  SESSION_COOKIE_NAME,
+  sessionSchema,
+  shouldRenewSession,
+} from "../domain/session";
 
 export const sessionCookie = createCookie(SESSION_COOKIE_NAME, {
   httpOnly: true,
@@ -23,29 +28,57 @@ export function requireSameOrigin(request: Request): void {
   }
 }
 
-export async function getUser(request: Request) {
+async function readSession(request: Request) {
   try {
     const value: unknown = await sessionCookie.parse(
       request.headers.get("Cookie"),
     );
     return isSessionValid(value, env.AUTH_USERNAME, Date.now())
-      ? { username: env.AUTH_USERNAME }
+      ? sessionSchema.parse(value)
       : null;
   } catch {
     return null;
   }
 }
 
-export async function requireAuth(request: Request) {
-  const user = await getUser(request);
-  if (!user) {
+function serializeSession(request: Request) {
+  return sessionCookie.serialize(
+    {
+      username: env.AUTH_USERNAME,
+      expiresAt: Date.now() + env.AUTH_SESSION_TTL_SECONDS * 1000,
+    },
+    {
+      maxAge: env.AUTH_SESSION_TTL_SECONDS,
+      secure:
+        new URL(request.url).protocol === "https:" ||
+        env.NODE_ENV === "production",
+    },
+  );
+}
+
+export async function getUser(request: Request) {
+  return (await readSession(request)) ? { username: env.AUTH_USERNAME } : null;
+}
+
+export async function requireAuth(request: Request, responseHeaders?: Headers) {
+  const session = await readSession(request);
+  if (!session) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\.data$/, "") + url.search;
     throw redirect(`/login?redirectTo=${encodeURIComponent(path)}`);
   }
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method))
     requireSameOrigin(request);
-  return user;
+  if (
+    responseHeaders &&
+    shouldRenewSession(
+      session.expiresAt,
+      Date.now(),
+      env.AUTH_SESSION_TTL_SECONDS,
+    )
+  )
+    responseHeaders.append("Set-Cookie", await serializeSession(request));
+  return { username: env.AUTH_USERNAME };
 }
 
 export async function loginWithCredentials(
@@ -69,18 +102,7 @@ export async function loginWithCredentials(
       : "/dashboard";
   return redirect(destination, {
     headers: {
-      "Set-Cookie": await sessionCookie.serialize(
-        {
-          username: env.AUTH_USERNAME,
-          expiresAt: Date.now() + env.AUTH_SESSION_TTL_SECONDS * 1000,
-        },
-        {
-          maxAge: env.AUTH_SESSION_TTL_SECONDS,
-          secure:
-            new URL(request.url).protocol === "https:" ||
-            env.NODE_ENV === "production",
-        },
-      ),
+      "Set-Cookie": await serializeSession(request),
     },
   });
 }

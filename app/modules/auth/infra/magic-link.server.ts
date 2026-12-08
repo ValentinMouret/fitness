@@ -26,6 +26,7 @@ import {
   invitationAllowsSignIn,
   invitedEmailSchema,
 } from "../domain/invitation";
+import { SESSION_RENEWAL_INTERVAL_SECONDS } from "../domain/session";
 import { createInvitationRepository } from "./invitation.repository.server";
 import type { SignInEmail } from "./sign-in-email.server";
 
@@ -33,6 +34,7 @@ export function createMagicLinkAuth(input: {
   readonly pool: Pool;
   readonly origin: string;
   readonly secret: string;
+  readonly sessionTtlSeconds: number;
   readonly ownerUserId: string;
   readonly sendEmail: (message: SignInEmail) => Promise<void>;
 }) {
@@ -188,6 +190,8 @@ export function createMagicLinkAuth(input: {
     },
     session: {
       modelName: "auth_sessions",
+      expiresIn: input.sessionTtlSeconds,
+      updateAge: SESSION_RENEWAL_INTERVAL_SECONDS,
       cookieCache: { enabled: false },
     },
     account: {

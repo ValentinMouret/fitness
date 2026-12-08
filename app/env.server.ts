@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { oauthClientSchema } from "./modules/auth/domain/oauth";
+import { SESSION_TTL_SECONDS } from "./modules/auth/domain/session";
 
 const runtimeSchema = z.object({
   NODE_ENV: z
@@ -22,7 +23,12 @@ const sessionSchema = z.object({
   AUTH_USERNAME: z.string().min(1),
   AUTH_PASSWORD: z.string().min(1),
   AUTH_SESSION_SECRET: z.string().min(32),
-  AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  AUTH_SESSION_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(SESSION_TTL_SECONDS)
+    .default(SESSION_TTL_SECONDS),
 });
 
 const authFoundationSchema = z.object({

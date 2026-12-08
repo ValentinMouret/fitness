@@ -12,8 +12,8 @@ mode and one-time-code autocomplete so leading zeroes remain intact. Verificatio
 sets an HttpOnly session cookie in that same context and redirects to Dashboard.
 No session credentials are copied between browser/PWA contexts.
 
-Native browser sessions retain Better Auth's seven-day lifetime and one-day
-renewal interval. Admitted page and data requests forward renewal cookies to the
+Native browser sessions use `AUTH_SESSION_TTL_SECONDS` (400 days by default) as
+Better Auth's lifetime, with a one-day renewal interval. Admitted page and data requests forward renewal cookies to the
 requesting browser, including redirects; session reads without a response sink
 do not renew. When a valid database session was renewed before its browser
 received the cookie, admitted responses resynchronize the cookie to the existing
@@ -180,7 +180,7 @@ Session-protected pages and API routes inherit server authentication middleware 
 
 ## Configure browser login
 
-Set `AUTH_USERNAME`, `AUTH_PASSWORD`, and `AUTH_SESSION_SECRET` in the server environment or the ignored `.env`. Generate the session secret with `openssl rand -hex 32`. Keep it stable across restarts. Replacing it invalidates existing browser sessions. The default session lifetime is seven days; the server checks the signed expiry even if an expired cookie is sent manually.
+Set `AUTH_USERNAME`, `AUTH_PASSWORD`, and `AUTH_SESSION_SECRET` in the server environment or the ignored `.env`. Generate the session secret with `openssl rand -hex 32`. Keep it stable across restarts. Replacing it invalidates existing browser sessions. Sessions last 400 days by default, the longest lifetime browsers accept for a cookie, and slide: an authenticated page or data request at least one day after the last renewal reissues the cookie with a fresh 400-day expiry. Only 400 days without use, logout, or a new secret signs the owner out. The server checks the signed expiry even if an expired cookie is sent manually.
 
 The migration from unsigned cookies requires signing in again. Use HTTPS in production; production sessions always set Secure. The reverse proxy must preserve the public Host header. Production origin checks expect HTTPS for that host, even when TLS terminates at Cloudflare and the tunnel's internal request uses HTTP. React Router's action CSRF check compares the browser's HTTPS `Origin` with that internal HTTP URL, so `react-router.config.ts` lists the public host in `allowedActionOrigins`; keep it the exact production host, never a wildcard. OAuth redirects use the configured public issuer.
 
@@ -230,7 +230,7 @@ Server lifetime controls, in seconds:
 
 | Setting | Default |
 | --- | ---: |
-| `AUTH_SESSION_TTL_SECONDS` | 604800 |
+| `AUTH_SESSION_TTL_SECONDS` | 34560000 (400 days, the maximum) |
 | `OAUTH_CODE_TTL_SECONDS` | 300 |
 | `OAUTH_ACCESS_TTL_SECONDS` | 900 |
 | `OAUTH_REFRESH_TTL_SECONDS` | 2592000 |

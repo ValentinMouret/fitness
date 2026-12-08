@@ -134,6 +134,7 @@ describe.skipIf(!adminUrl)(
         origin,
         ownerUserId: ownerId,
         secret: "fixture-only-magic-link-secret-32-characters",
+        sessionTtlSeconds: 604_800,
         sendEmail: createLocalSignInInbox({ path: inbox, environment: "test" }),
       });
     }, 30_000);
