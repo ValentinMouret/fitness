@@ -61,7 +61,7 @@ for (const browserName of ["chromium", "webkit"] as const) {
       try {
         await page.route("**/*", (route) => route.abort());
         await page.setContent(
-          '<html><body><div id="root"></div></body></html>',
+          '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>',
         );
         await page.addStyleTag({ content: styles });
         await page.addScriptTag({ content: script });
