@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,11 +23,22 @@ export function precommitGate(root: string): void {
   const checkout = join(temporary, "source");
   const started = performance.now();
   try {
-    git(
-      root,
-      ["clone", "--quiet", "--shared", "--no-checkout", root, checkout],
-      foreignEnv,
-    );
+    // Borrow the repository's objects, including the staged blobs no ref
+    // reaches. `git clone --shared` ignores --shared for shallow sources (as
+    // in cloud sandboxes) and would copy only reachable history.
+    const gitPath = (name: string) =>
+      git(root, ["rev-parse", "--path-format=absolute", "--git-path", name]);
+    git(temporary, ["init", "--quiet", checkout], foreignEnv);
+    const target = (name: string) =>
+      git(
+        checkout,
+        ["rev-parse", "--path-format=absolute", "--git-path", name],
+        foreignEnv,
+      );
+    writeFileSync(target("objects/info/alternates"), `${gitPath("objects")}\n`);
+    if (existsSync(gitPath("shallow")))
+      cpSync(gitPath("shallow"), target("shallow"));
+    git(checkout, ["remote", "add", "origin", root], foreignEnv);
     git(checkout, ["checkout", "--quiet", "--detach", head], foreignEnv);
     git(checkout, ["read-tree", "--reset", "-u", tree], foreignEnv);
     for (const args of [
