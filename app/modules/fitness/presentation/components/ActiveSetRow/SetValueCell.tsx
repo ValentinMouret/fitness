@@ -38,6 +38,7 @@ export function SetValueCell({
           pattern={decimals ? "[0-9]*[.,]?[0-9]*" : "[0-9]*"}
           defaultValue={cell.value ?? ""}
           placeholder={cell.target === undefined ? "" : String(cell.target)}
+          onFocus={(event) => event.currentTarget.select()}
           onBlur={(event) => {
             const value = event.currentTarget.value.trim().replace(",", ".");
             if (value !== String(cell.value ?? "")) onCommit(value);

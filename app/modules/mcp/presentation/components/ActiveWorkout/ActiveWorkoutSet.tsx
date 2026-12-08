@@ -51,6 +51,7 @@ export function ActiveWorkoutSet({
             aria-label={`Set ${set.set} actual reps`}
             aria-describedby={set.targetReps !== null ? targetId : undefined}
             value={draft.reps}
+            onFocus={(event) => event.currentTarget.select()}
             disabled={pending || stopped}
             placeholder="—"
             onChange={(event) =>
@@ -69,6 +70,7 @@ export function ActiveWorkoutSet({
             inputMode="decimal"
             aria-label={`Set ${set.set} actual weight in kg`}
             value={draft.weight}
+            onFocus={(event) => event.currentTarget.select()}
             disabled={pending || stopped}
             placeholder="—"
             onChange={(event) =>
