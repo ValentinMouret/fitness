@@ -99,3 +99,32 @@ test("isolates inherited hook Git variables from the temporary checkout", () => 
   expect(readFileSync(join(root, "source"), "utf8")).toBe("unstaged");
   expect(readFileSync(join(root, "untracked"), "utf8")).toBe("keep");
 });
+
+test("tests the index of a shallow clone", () => {
+  const { root: origin, git: originGit } = fixture("true");
+  originGit("-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "two");
+  const root = mkdtempSync(join(tmpdir(), "precommit-shallow-"));
+  directories.push(root);
+  const git = (...args: readonly string[]) =>
+    execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", [
+    "clone",
+    "--quiet",
+    "--depth",
+    "1",
+    `file://${origin}`,
+    root,
+  ]);
+  expect(git("rev-parse", "--is-shallow-repository")).toBe("true");
+  writeFileSync(join(root, "source"), "only in index");
+  git("add", "source");
+  writeFileSync(join(root, "source"), "unstaged");
+  writeFileSync(
+    join(process.env.PATH?.split(":")[0] ?? "", "bun"),
+    '#!/bin/sh\nset -eu\nif [ "$1" = install ]; then exit 0; fi\n[ "$(cat source)" = "only in index" ]\n',
+  );
+  const tree = git("write-tree");
+  precommitGate(root);
+  expect(git("write-tree")).toBe(tree);
+  expect(readFileSync(join(root, "source"), "utf8")).toBe("unstaged");
+});

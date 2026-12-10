@@ -6,6 +6,8 @@ export interface GateStepResult {
   readonly name: string;
   readonly ok: boolean;
   readonly seconds: number;
+  /** Why the stage did not run here; CI runs it. */
+  readonly skipped?: string;
 }
 
 interface GateSource {
@@ -73,6 +75,7 @@ export function writeGateReport(input: {
     return {
       name: step.name,
       ok: step.ok,
+      ...(step.skipped ? { skipped: step.skipped } : {}),
       seconds: Math.round(step.seconds * 10) / 10,
       log: existsSync(join(input.directory, log)) ? log : null,
       evidence: [
@@ -98,8 +101,9 @@ export function writeGateReport(input: {
     steps,
   };
   const failed = steps.filter((step) => !step.ok);
+  const skipped = steps.filter((step) => step.skipped);
   const markdown = [
-    `# Gate ${input.ok ? "passed" : "failed"}`,
+    `# Gate ${input.ok ? "passed" : "failed"}${skipped.length ? ` with ${skipped.length} skipped stage(s); CI runs them` : ""}`,
     "",
     `HEAD: ${input.source.head}`,
     `Index tree: ${input.source.indexTree}`,
@@ -125,9 +129,10 @@ export function writeGateReport(input: {
     ]),
     "## Completed stages",
     "",
-    ...steps.map(
-      (step) =>
-        `- ${step.ok ? "PASS" : "FAIL"} ${step.name}: ${step.seconds}s${step.log ? ` — ${evidenceLink(step.log)}` : ""}`,
+    ...steps.map((step) =>
+      step.skipped
+        ? `- SKIP ${step.name}: ${step.skipped}`
+        : `- ${step.ok ? "PASS" : "FAIL"} ${step.name}: ${step.seconds}s${step.log ? ` — ${evidenceLink(step.log)}` : ""}`,
     ),
     "",
   ].join("\n");

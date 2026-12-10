@@ -6,7 +6,12 @@
  * .env, creates throwaway databases, and runs independent stages in parallel.
  * The only input is GATE_POSTGRES_URL, an admin connection to PostgreSQL.
  */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  execFileSync,
+  spawn,
+  spawnSync,
+} from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createWriteStream, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -183,6 +188,32 @@ const heavy = (step: () => Promise<boolean>) => async (): Promise<boolean> => {
     else heavyRunning--;
   }
 };
+
+/**
+ * Claude Code cloud sandboxes have no Docker and run as root, where initdb
+ * refuses to start. There the gate skips those stages and says so; CI runs them.
+ */
+const cloudSkips = new Map<string, string>(
+  process.env.CLAUDE_CODE_REMOTE === "true"
+    ? [
+        ...(spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0
+          ? []
+          : [["image", "Docker is unavailable"] as const]),
+        ...(process.getuid?.() === 0
+          ? [["mcp-acceptance", "initdb refuses to run as root"] as const]
+          : []),
+      ]
+    : [],
+);
+const unlessSkipped =
+  (name: string, step: () => Promise<boolean>) =>
+  async (): Promise<boolean> => {
+    const reason = cloudSkips.get(name);
+    if (reason === undefined) return step();
+    results.push({ name, ok: true, seconds: 0, skipped: reason });
+    console.log(`- ${name} skipped: ${reason} (CI runs it)`);
+    return true;
+  };
 
 async function withAdmin<T>(use: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({ connectionString: adminUrl });
@@ -364,59 +395,65 @@ const browsers = () =>
         { AUTH_FOUNDATION_ENABLED: "true" },
       ),
     ),
-    heavy(() =>
-      run("mcp-acceptance", [
-        "bunx",
-        "vitest",
-        "run",
-        "--config",
-        "vitest.mcp-acceptance.config.ts",
-      ]),
+    heavy(
+      unlessSkipped("mcp-acceptance", () =>
+        run("mcp-acceptance", [
+          "bunx",
+          "vitest",
+          "run",
+          "--config",
+          "vitest.mcp-acceptance.config.ts",
+        ]),
+      ),
     ),
   );
 
 /** The production image: build, runtime migrations, asset retention. */
-const image = heavy(
-  sequence(
-    () => run("image-build", ["docker", "build", "--tag", "fitness-gate", "."]),
-    () =>
-      run("deployment-isolation", [
-        "bash",
-        "deploy/scaleway/test-isolation.sh",
-        "fitness-gate",
-      ]),
-    () =>
-      run("backup-receipts", [
-        "python3",
-        "deploy/scaleway/test-backup.py",
-        "-v",
-      ]),
-    // The entrypoint applies migrations before running the command.
-    () =>
-      run("image-migrations", [
-        "docker",
-        "run",
-        "--rm",
-        "--network",
-        "host",
-        "-e",
-        `DATABASE_URL=${databaseUrl(databases.unit)}`,
-        "-e",
-        "ANTHROPIC_API_KEY=dummy_key",
-        "-e",
-        "AUTH_USERNAME=testuser",
-        "-e",
-        "AUTH_PASSWORD=testpassword",
-        "-e",
-        `AUTH_SESSION_SECRET=${baseEnv.AUTH_SESSION_SECRET}`,
-        "-e",
-        "NODE_ENV=production",
-        "fitness-gate",
-        "bun",
-        "-e",
-        'console.log("Runtime migration smoke check passed")',
-      ]),
-    () => run("image-retention", ["bash", "deploy/test-retention.sh"]),
+const image = unlessSkipped(
+  "image",
+  heavy(
+    sequence(
+      () =>
+        run("image-build", ["docker", "build", "--tag", "fitness-gate", "."]),
+      () =>
+        run("deployment-isolation", [
+          "bash",
+          "deploy/scaleway/test-isolation.sh",
+          "fitness-gate",
+        ]),
+      () =>
+        run("backup-receipts", [
+          "python3",
+          "deploy/scaleway/test-backup.py",
+          "-v",
+        ]),
+      // The entrypoint applies migrations before running the command.
+      () =>
+        run("image-migrations", [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "host",
+          "-e",
+          `DATABASE_URL=${databaseUrl(databases.unit)}`,
+          "-e",
+          "ANTHROPIC_API_KEY=dummy_key",
+          "-e",
+          "AUTH_USERNAME=testuser",
+          "-e",
+          "AUTH_PASSWORD=testpassword",
+          "-e",
+          `AUTH_SESSION_SECRET=${baseEnv.AUTH_SESSION_SECRET}`,
+          "-e",
+          "NODE_ENV=production",
+          "fitness-gate",
+          "bun",
+          "-e",
+          'console.log("Runtime migration smoke check passed")',
+        ]),
+      () => run("image-retention", ["bash", "deploy/test-retention.sh"]),
+    ),
   ),
 );
 

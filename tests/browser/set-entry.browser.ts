@@ -52,6 +52,35 @@ for (const browserName of ["chromium", "webkit"] as const) {
     test.afterAll(async () => {
       await browser?.close();
     });
+    test("tapping a set value selects it so typing replaces it", async () => {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      try {
+        await page.route("**/*", (route) => route.abort());
+        await page.setContent(
+          '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>',
+        );
+        await page.addStyleTag({ content: styles });
+        await page.addScriptTag({ content: script });
+        const group = page.getByRole("region", {
+          name: "Loaded set",
+          exact: true,
+        });
+        await group.getByRole("button", { name: /^Set 1 weight:/ }).tap();
+        const input = group.getByRole("textbox", {
+          name: "Set 1 weight",
+          exact: true,
+        });
+        await expect(input).toHaveValue("20");
+        await page.keyboard.type("90");
+        await expect(input).toHaveValue("90");
+      } finally {
+        await page.close();
+      }
+    });
     for (const width of [320, 361, 375, 389, 390]) {
       test(`set entry retains row and number alignment at ${width}px`, async () => {
         const page = await browser.newPage({
