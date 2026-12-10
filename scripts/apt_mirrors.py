@@ -1,17 +1,21 @@
 """Prefer the Ubuntu archive in known GitHub-hosted runner mirror layouts."""
+import re
+import sys
 from pathlib import Path
 
 CLOUDS = (
     'http://azure.archive.ubuntu.com/ubuntu/\tpriority:',
     'http://us-east-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:',
 )
+CLOUD = re.compile(
+    r'http://(?:azure|[a-z]{2}(?:-[a-z]+)+-\d\.ec2)\.archive\.ubuntu\.com/ubuntu/\tpriority:')
 ARCHIVE = 'https://archive.ubuntu.com/ubuntu/\tpriority:'
 
 
 def prefer_archive(original):
     lines = original.splitlines(keepends=True)
-    cloud = [(i, prefix) for i, line in enumerate(lines)
-             for prefix in CLOUDS if line.startswith(prefix)]
+    cloud = [(i, match.group(0)) for i, line in enumerate(lines)
+             if (match := CLOUD.match(line))]
     archive = [i for i, line in enumerate(lines) if line.startswith(ARCHIVE)]
     if len(cloud) != 1 or len(archive) != 1:
         raise ValueError('Unexpected runner APT mirror layout; left unchanged')
@@ -32,6 +36,7 @@ if __name__ == '__main__':
     try:
         updated = prefer_archive(original)
     except ValueError as error:
+        sys.stderr.write(original)
         raise SystemExit(str(error)) from None
     if updated != original:
         path.write_text(updated)

@@ -15,6 +15,13 @@ class AptMirrors(unittest.TestCase):
                 self.assertEqual(prefer_archive(self.fixture(cloud)),
                                  self.fixture(cloud, 2, 1))
 
+    def test_other_ec2_regions_prefer_archive(self):
+        for region in ('us-west-2', 'eu-central-1', 'ap-southeast-2'):
+            cloud = f'http://{region}.ec2.archive.ubuntu.com/ubuntu/\tpriority:'
+            with self.subTest(region=region):
+                self.assertEqual(prefer_archive(self.fixture(cloud)),
+                                 self.fixture(cloud, 2, 1))
+
     def test_already_preferred_is_unchanged(self):
         for cloud in CLOUDS:
             original = self.fixture(cloud, 2, 1)
@@ -28,6 +35,7 @@ class AptMirrors(unittest.TestCase):
             original.replace(CLOUDS[0] + '1\n', ''),
             original.replace(ARCHIVE + '2\n', ''),
             original.replace('azure.archive', 'unknown.archive'),
+            original.replace('azure.archive', 'us-east-2.evil.archive'),
             original + CLOUDS[1] + '1\n',
         ):
             with self.subTest(value=value), self.assertRaises(ValueError):
