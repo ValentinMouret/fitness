@@ -12,6 +12,6 @@ export async function requireFitnessUser(
     await requireLegacyOwnerIdentity();
     return requirePersonalUser(request, responseHeaders);
   }
-  await requireAuth(request);
+  await requireAuth(request, responseHeaders);
   return requireLegacyOwnerIdentity();
 }

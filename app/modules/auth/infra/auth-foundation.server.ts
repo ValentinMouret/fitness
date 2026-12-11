@@ -50,6 +50,7 @@ export function getAuthFoundation() {
     pool: db.$client,
     origin: env.AUTH_FOUNDATION_ORIGIN,
     secret: env.AUTH_SESSION_SECRET,
+    sessionTtlSeconds: env.AUTH_SESSION_TTL_SECONDS,
     ownerUserId: env.AUTH_FOUNDATION_OWNER_USER_ID,
     sendEmail,
   });

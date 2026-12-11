@@ -48,6 +48,30 @@ describe("browser sessions", () => {
     vi.advanceTimersByTime(env.AUTH_SESSION_TTL_SECONDS * 1000);
     expect(await getUser(request(cookie))).toBeNull();
   });
+  it("slides the expiry on activity, at most once per renewal interval", async () => {
+    vi.useFakeTimers();
+    const fresh = await sessionCookie.serialize({
+      username: env.AUTH_USERNAME,
+      expiresAt: Date.now() + env.AUTH_SESSION_TTL_SECONDS * 1000,
+    });
+    const quiet = new Headers();
+    await requireAuth(request(fresh), quiet);
+    expect(quiet.getSetCookie()).toEqual([]);
+
+    const aged = await sessionCookie.serialize({
+      username: env.AUTH_USERNAME,
+      expiresAt: Date.now() + 1000,
+    });
+    const renewed = new Headers();
+    await requireAuth(request(aged), renewed);
+    const [cookie] = renewed.getSetCookie();
+    expect(cookie).toContain(`Max-Age=${env.AUTH_SESSION_TTL_SECONDS}`);
+    vi.advanceTimersByTime(2000);
+    expect(await getUser(request(aged))).toBeNull();
+    expect(await getUser(request(cookie))).toEqual({
+      username: env.AUTH_USERNAME,
+    });
+  });
   it("rejects cross-origin writes before application work", async () => {
     const cookie = await sessionCookie.serialize({
       username: env.AUTH_USERNAME,
