@@ -111,7 +111,7 @@ try {
     })
     .parse(JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8")));
   if (
-    journal.entries.length !== 21 ||
+    journal.entries.length !== 22 ||
     journal.entries.some((entry, index) => entry.idx !== index)
   )
     throw new Error(
